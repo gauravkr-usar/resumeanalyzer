@@ -16,7 +16,8 @@ def test_bpe_tokenization_and_chunking():
     assert chunks[1].start_token == 100  # 120 - 20 overlap
 
 
-def test_dense_embeddings_are_normalized():
+def test_dense_embeddings_are_normalized(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     vecs, model_name, dim = embed_texts(
         [
             "Built RAG pipeline with FastAPI and Qdrant vector database",
@@ -30,7 +31,8 @@ def test_dense_embeddings_are_normalized():
     assert abs(norm0 - 1.0) < 1e-4
 
 
-def test_vector_retrieval_matches_relevant_chunk():
+def test_vector_retrieval_matches_relevant_chunk(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     resume_text = (
         "EXPERIENCE\n"
         + ("Managed restaurant inventory and staff scheduling. " * 25)
