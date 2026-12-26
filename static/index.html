@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>AI Resume Analyzer &amp; ATS Matcher</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div>
+        <h1>AI Resume Analyzer &amp; ATS Matcher</h1>
+        <p class="subtitle">Parse resumes, match against a Job Description, and inspect weighted ATS scoring &amp; AI engineering feedback.</p>
+      </div>
+      <a class="docs-link" href="/docs" target="_blank" rel="noopener">API Docs (Swagger)</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card input-card" aria-labelledby="upload-heading">
+      <div class="card-header-row">
+        <h2 id="upload-heading">1. Upload Resume &amp; Job Description</h2>
+        <button type="button" id="load-sample-btn" class="btn btn-secondary">Load Sample AI Engineer Data</button>
+      </div>
+
+      <form id="analyze-form" class="analyze-form">
+        <div class="form-grid">
+          <div class="field-group">
+            <label for="resume-file" class="field-label">Resume File (PDF, DOCX, TXT, MD)</label>
+            <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-describedby="file-help">
+              <input id="resume-file" name="file" type="file" accept=".pdf,.docx,.txt,.md" required>
+              <p class="dropzone-title">Drop your resume here or click to browse</p>
+              <p id="file-help" class="dropzone-hint">Max 10 MB &bull; Extracted text stays local unless Gemini API is configured</p>
+              <p id="selected-file-name" class="selected-file" hidden></p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="job-description" class="field-label">Target Job Description (JD)</label>
+            <textarea
+              id="job-description"
+              name="job_description"
+              rows="9"
+              minlength="20"
+              required
+              placeholder="Paste the full job description here (title, required skills, preferred skills, experience)..."
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" id="analyze-btn" class="btn btn-primary">Analyze &amp; Calculate ATS Score</button>
+          <span id="status-message" class="status-text" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="results-section" class="results-section" hidden aria-labelledby="results-heading">
+      <div class="results-top-grid">
+        <article class="card score-hero-card">
+          <div class="score-hero-header">
+            <h2 id="results-heading">ATS Match Score</h2>
+            <span id="analysis-mode-badge" class="badge badge-neutral">deterministic-nlp</span>
+          </div>
+          <div class="score-display">
+            <span id="overall-score" class="score-number">0</span>
+            <span class="score-denom">/ 100</span>
+          </div>
+          <p id="verdict-badge" class="verdict-pill">--</p>
+          <p id="executive-summary" class="executive-summary"></p>
+        </article>
+
+        <article class="card breakdown-card">
+          <h2>Weighted Score Breakdown</h2>
+          <div class="breakdown-list">
+            <div class="metric-row">
+              <div class="metric-label-row">
+                <label for="prog-skills">Skills Match (40%)</label>
+                <span id="val-skills" class="metric-val">0%</span>
+              </div>
+              <progress id="prog-skills" max="100" value="0"></progress>
+            </div>
+            <div class="metric-row">
+              <div class="metric-label-row">
+                <label for="prog-semantic">Semantic Relevance (25%)</label>
+                <span id="val-semantic" class="metric-val">0%</span>
+              </div>
+              <progress id="prog-semantic" max="100" value="0"></progress>
+            </div>
+            <div class="metric-row">
+              <div class="metric-label-row">
+                <label for="prog-exp">Experience Alignment (20%)</label>
+                <span id="val-exp" class="metric-val">0%</span>
+              </div>
+              <progress id="prog-exp" max="100" value="0"></progress>
+            </div>
+            <div class="metric-row">
+              <div class="metric-label-row">
+                <label for="prog-read">ATS Readability (15%)</label>
+                <span id="val-read" class="metric-val">0%</span>
+              </div>
+              <progress id="prog-read" max="100" value="0"></progress>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="results-mid-grid">
+        <article class="card">
+          <h2>Skill Gap Analysis</h2>
+          <div class="chip-section">
+            <h3>Matched Required Skills</h3>
+            <div id="chips-matched-req" class="chip-list"></div>
+          </div>
+          <div class="chip-section">
+            <h3>Missing Required Skills</h3>
+            <div id="chips-missing-req" class="chip-list"></div>
+          </div>
+          <div class="chip-section">
+            <h3>Matched Preferred Skills</h3>
+            <div id="chips-matched-pref" class="chip-list"></div>
+          </div>
+          <div class="chip-section">
+            <h3>Other Resume Skills</h3>
+            <div id="chips-extra" class="chip-list"></div>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>Parsed Resume Snapshot</h2>
+          <dl id="parsed-meta" class="meta-grid"></dl>
+          <div class="chip-section">
+            <h3>Detected Sections</h3>
+            <div id="chips-sections" class="chip-list"></div>
+          </div>
+        </article>
+      </div>
+
+      <article class="card">
+        <h2>AI Pipeline Telemetry &amp; Vector Retrieval (RAG)</h2>
+        <dl id="pipeline-meta" class="meta-grid"></dl>
+        <div class="chip-section">
+          <h3>Top JD Requirement &rarr; Resume Chunk Vector Matches</h3>
+          <div id="rag-evidence-list" class="rag-list"></div>
+        </div>
+      </article>
+
+      <article class="card feedback-card">
+        <h2>AI Engineering Recommendations</h2>
+        <div class="feedback-grid">
+          <div>
+            <h3>Strengths</h3>
+            <ul id="list-strengths" class="feedback-list"></ul>
+          </div>
+          <div>
+            <h3>Gaps to Address</h3>
+            <ul id="list-gaps" class="feedback-list"></ul>
+          </div>
+          <div>
+            <h3>ATS Warnings</h3>
+            <ul id="list-warnings" class="feedback-list"></ul>
+          </div>
+          <div>
+            <h3>Rewrite Suggestions</h3>
+            <ul id="list-rewrites" class="feedback-list"></ul>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
