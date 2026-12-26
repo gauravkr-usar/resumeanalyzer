@@ -1,14 +1,12 @@
 """AI Judge & Feedback generator using official google-genai SDK (structured outputs) + deterministic NLP fallback."""
 
-import json
 import os
 from typing import List, Optional
 
-from google import genai
-from google.genai import types
 from pydantic import BaseModel, Field
 
 from app.embeddings import VectorRetrievalResult
+from app.llm_client import generate_structured_json
 from app.models import (
     AIFeedback,
     JDRequirements,
@@ -158,20 +156,16 @@ async def generate_ai_feedback(
         f"Resume Text:\n{resume.raw_text[:4500]}\n"
     )
 
-    client = genai.Client(api_key=api_key)
-    response = await client.aio.models.generate_content(
-        model=model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=_LLMJudgeSchema,
-            temperature=0.2,
-        ),
+    parsed, used_model = await generate_structured_json(
+        api_key=api_key,
+        prompt=prompt,
+        schema=_LLMJudgeSchema,
+        primary_model=model,
+        temperature=0.2,
     )
-    parsed = json.loads(response.text)
     return AIFeedback(
         mode="gemini-llm",
-        llm_model=model,
+        llm_model=used_model,
         executive_summary=parsed.get("executive_summary", ""),
         strengths=parsed.get("strengths", []),
         gaps=parsed.get("gaps", []),

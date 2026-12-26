@@ -114,10 +114,8 @@ def test_parse_and_analyze_with_mocked_gemini(monkeypatch):
 
     with (
         patch("app.main.load_dotenv"),
-        patch("app.parser.genai.Client", return_value=fake_client),
-        patch("app.skills.genai.Client", return_value=fake_client),
+        patch("app.llm_client.genai.Client", return_value=fake_client),
         patch("app.embeddings.genai.Client", return_value=fake_client),
-        patch("app.ai_analyzer.genai.Client", return_value=fake_client),
     ):
         parse_resp = client.post(
             "/api/parse",

@@ -1,13 +1,9 @@
 """AI Engineering & Software Engineering skill taxonomy and JD requirement extractor."""
 
-import json
-import os
 import re
 from typing import Dict, List, Optional, Tuple
 
-from google import genai
-from google.genai import types
-
+from app.llm_client import generate_structured_json
 from app.models import JDRequirements
 
 # Canonical skill -> list of aliases / regex-safe terms
@@ -211,9 +207,6 @@ async def extract_jd_requirements_with_llm(
     model: Optional[str] = None,
 ) -> JDRequirements:
     """Extract structured JD requirements (required/preferred skills, years, education) using Gemini LLM."""
-    llm_model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
-    client = genai.Client(api_key=api_key)
-
     prompt = (
         "Extract structured hiring requirements from this Job Description.\n"
         "Separate required_skills from preferred_skills (nice-to-have/bonus).\n"
@@ -221,13 +214,11 @@ async def extract_jd_requirements_with_llm(
         f"Job Description:\n{jd_text[:8000]}"
     )
 
-    response = await client.aio.models.generate_content(
-        model=llm_model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=JDRequirements,
-            temperature=0.0,
-        ),
+    parsed, _ = await generate_structured_json(
+        api_key=api_key,
+        prompt=prompt,
+        schema=JDRequirements,
+        primary_model=model,
+        temperature=0.0,
     )
-    return JDRequirements(**json.loads(response.text))
+    return JDRequirements(**parsed)

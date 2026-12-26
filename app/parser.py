@@ -8,11 +8,10 @@ from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
 from docx import Document
-from google import genai
-from google.genai import types
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
+from app.llm_client import generate_structured_json
 from app.models import ContactInfo, ParsedResume
 from app.skills import extract_skills
 
@@ -254,9 +253,6 @@ async def parse_resume_with_llm(
     if not cleaned:
         raise ValueError("Could not extract any readable text from the uploaded resume.")
 
-    llm_model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
-    client = genai.Client(api_key=api_key)
-
     prompt = (
         "You are an expert ATS Resume Parser.\n"
         "Extract structured information from the resume text below.\n"
@@ -267,16 +263,13 @@ async def parse_resume_with_llm(
         f"Resume Text:\n{cleaned[:12000]}"
     )
 
-    response = await client.aio.models.generate_content(
-        model=llm_model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=_LLMResumeSchema,
-            temperature=0.0,
-        ),
+    parsed, _ = await generate_structured_json(
+        api_key=api_key,
+        prompt=prompt,
+        schema=_LLMResumeSchema,
+        primary_model=model,
+        temperature=0.0,
     )
-    parsed = json.loads(response.text)
     sections_dict = {
         s["name"].strip().lower(): s["content"].strip()
         for s in parsed.get("sections", [])
