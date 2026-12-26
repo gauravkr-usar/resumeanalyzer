@@ -61,27 +61,26 @@ def _local_hash_embed(texts: List[str], dim: int = LOCAL_EMBED_DIM) -> np.ndarra
     return _l2_normalize(mat)
 
 
-def embed_texts(texts: List[str]) -> Tuple[np.ndarray, str, int]:
-    """Embed a batch of texts using Gemini Embeddings if GEMINI_API_KEY is set, else local 256-d dense vectors."""
+def embed_texts(texts: List[str], require_api_key: bool = False) -> Tuple[np.ndarray, str, int]:
+    """Embed a batch of texts using Gemini Embeddings (gemini-embedding-001)."""
     if not texts:
-        return np.zeros((0, LOCAL_EMBED_DIM), dtype=np.float32), "local-dense-hash-256d", LOCAL_EMBED_DIM
+        return np.zeros((0, GEMINI_EMBED_DIM), dtype=np.float32), "gemini-embedding-001", GEMINI_EMBED_DIM
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if api_key:
-        try:
-            client = genai.Client(api_key=api_key)
-            resp = client.models.embed_content(
-                model="gemini-embedding-001",
-                contents=texts,
-                config=types.EmbedContentConfig(output_dimensionality=GEMINI_EMBED_DIM),
-            )
-            vectors = np.array([e.values for e in resp.embeddings], dtype=np.float32)
-            return _l2_normalize(vectors), "gemini-embedding-001", vectors.shape[1]
-        except Exception:
-            pass
+    if not api_key:
+        if require_api_key:
+            raise RuntimeError("GEMINI_API_KEY is required for vector embeddings.")
+        vectors = _local_hash_embed(texts, dim=LOCAL_EMBED_DIM)
+        return vectors, "local-dense-hash-256d", LOCAL_EMBED_DIM
 
-    vectors = _local_hash_embed(texts, dim=LOCAL_EMBED_DIM)
-    return vectors, "local-dense-hash-256d", LOCAL_EMBED_DIM
+    client = genai.Client(api_key=api_key)
+    resp = client.models.embed_content(
+        model="gemini-embedding-001",
+        contents=texts,
+        config=types.EmbedContentConfig(output_dimensionality=GEMINI_EMBED_DIM),
+    )
+    vectors = np.array([e.values for e in resp.embeddings], dtype=np.float32)
+    return _l2_normalize(vectors), "gemini-embedding-001", vectors.shape[1]
 
 
 def _extract_jd_queries(jd_text: str, max_queries: int = 5) -> List[str]:
@@ -96,12 +95,13 @@ def run_vector_retrieval(
     resume_text: str,
     jd_text: str,
     chunks: List[TokenChunk],
+    require_api_key: bool = False,
 ) -> VectorRetrievalResult:
     """Index resume token chunks in a NumPy vector store and retrieve top matches for JD requirements."""
     if not chunks:
         return VectorRetrievalResult(
-            embedding_model="local-dense-hash-256d",
-            vector_dimensions=LOCAL_EMBED_DIM,
+            embedding_model="gemini-embedding-001" if require_api_key else "local-dense-hash-256d",
+            vector_dimensions=GEMINI_EMBED_DIM if require_api_key else LOCAL_EMBED_DIM,
             num_indexed_chunks=0,
             document_cosine_similarity=0.0,
             top_chunk_matches=[],
@@ -112,7 +112,7 @@ def run_vector_retrieval(
 
     # Single batched embedding call for [full_resume, full_jd, ...chunks, ...jd_queries]
     all_texts = [resume_text[:4000], jd_text[:4000]] + chunk_texts + jd_queries
-    all_vecs, model_name, dim = embed_texts(all_texts)
+    all_vecs, model_name, dim = embed_texts(all_texts, require_api_key=require_api_key)
 
     resume_vec = all_vecs[0]
     jd_vec = all_vecs[1]

@@ -131,12 +131,10 @@ async def generate_ai_feedback(
     jd_req: JDRequirements,
     vector_result: Optional[VectorRetrievalResult] = None,
 ) -> AIFeedback:
-    """Generate structured AI Judge feedback via google-genai SDK if GEMINI_API_KEY is set, else deterministic NLP."""
+    """Generate structured AI Judge feedback via google-genai SDK (requires GEMINI_API_KEY)."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        return _build_deterministic_feedback(
-            overall_score, breakdown, skill_analysis, resume, jd_req, vector_result
-        )
+        raise RuntimeError("GEMINI_API_KEY is required for LLM evaluation.")
 
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
 
@@ -160,28 +158,23 @@ async def generate_ai_feedback(
         f"Resume Text:\n{resume.raw_text[:4500]}\n"
     )
 
-    try:
-        client = genai.Client(api_key=api_key)
-        response = await client.aio.models.generate_content(
-            model=model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=_LLMJudgeSchema,
-                temperature=0.2,
-            ),
-        )
-        parsed = json.loads(response.text)
-        return AIFeedback(
-            mode="gemini-llm",
-            llm_model=model,
-            executive_summary=parsed.get("executive_summary", ""),
-            strengths=parsed.get("strengths", []),
-            gaps=parsed.get("gaps", []),
-            ats_warnings=parsed.get("ats_warnings", []),
-            rewrite_suggestions=parsed.get("rewrite_suggestions", []),
-        )
-    except Exception:
-        return _build_deterministic_feedback(
-            overall_score, breakdown, skill_analysis, resume, jd_req, vector_result
-        )
+    client = genai.Client(api_key=api_key)
+    response = await client.aio.models.generate_content(
+        model=model,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=_LLMJudgeSchema,
+            temperature=0.2,
+        ),
+    )
+    parsed = json.loads(response.text)
+    return AIFeedback(
+        mode="gemini-llm",
+        llm_model=model,
+        executive_summary=parsed.get("executive_summary", ""),
+        strengths=parsed.get("strengths", []),
+        gaps=parsed.get("gaps", []),
+        ats_warnings=parsed.get("ats_warnings", []),
+        rewrite_suggestions=parsed.get("rewrite_suggestions", []),
+    )

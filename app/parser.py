@@ -1,11 +1,16 @@
 """Resume document parser (PDF, DOCX, TXT/MD) and structured entity extractor."""
 
 import io
+import json
+import os
 import re
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
 from docx import Document
+from google import genai
+from google.genai import types
+from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
 from app.models import ContactInfo, ParsedResume
@@ -220,4 +225,73 @@ def parse_resume(filename: str, content: bytes) -> ParsedResume:
         estimated_years_experience=years_exp,
         education_levels=education,
         quantified_achievements_count=quant_count,
+    )
+
+
+class _LLMSection(BaseModel):
+    name: str
+    content: str
+
+
+class _LLMResumeSchema(BaseModel):
+    contact: ContactInfo
+    sections: List[_LLMSection] = Field(default_factory=list)
+    skills_found: List[str] = Field(default_factory=list)
+    estimated_years_experience: Optional[float] = None
+    education_levels: List[str] = Field(default_factory=list)
+    quantified_achievements_count: int = 0
+
+
+async def parse_resume_with_llm(
+    filename: str,
+    content: bytes,
+    api_key: str,
+    model: Optional[str] = None,
+) -> ParsedResume:
+    """Extract text from resume bytes and parse structured fields using Gemini LLM."""
+    raw_extracted, file_type = extract_text_from_bytes(filename, content)
+    cleaned = _clean_text(raw_extracted)
+    if not cleaned:
+        raise ValueError("Could not extract any readable text from the uploaded resume.")
+
+    llm_model = model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    client = genai.Client(api_key=api_key)
+
+    prompt = (
+        "You are an expert ATS Resume Parser.\n"
+        "Extract structured information from the resume text below.\n"
+        "- Normalize section names to lowercase (e.g. summary, experience, skills, projects, education, certifications).\n"
+        "- Extract all technical, AI/ML, cloud, and engineering skills into skills_found.\n"
+        "- Calculate total non-overlapping years of professional experience in estimated_years_experience.\n"
+        "- Count bullet points/statements that include concrete numbers, percentages, latency, or dollar metrics in quantified_achievements_count.\n\n"
+        f"Resume Text:\n{cleaned[:12000]}"
+    )
+
+    response = await client.aio.models.generate_content(
+        model=llm_model,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=_LLMResumeSchema,
+            temperature=0.0,
+        ),
+    )
+    parsed = json.loads(response.text)
+    sections_dict = {
+        s["name"].strip().lower(): s["content"].strip()
+        for s in parsed.get("sections", [])
+        if s.get("name") and s.get("content")
+    }
+
+    return ParsedResume(
+        filename=filename,
+        file_type=file_type,
+        raw_text=cleaned,
+        word_count=len(cleaned.split()),
+        contact=ContactInfo(**(parsed.get("contact") or {})),
+        sections=sections_dict,
+        skills_found=parsed.get("skills_found", []),
+        estimated_years_experience=parsed.get("estimated_years_experience"),
+        education_levels=parsed.get("education_levels", []),
+        quantified_achievements_count=parsed.get("quantified_achievements_count", 0),
     )
