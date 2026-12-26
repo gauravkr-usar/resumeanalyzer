@@ -21,7 +21,7 @@ A Python + FastAPI application that parses uploaded resumes (`PDF`, `DOCX`, `TXT
      - **Experience Alignment (20%)**
      - **ATS Readability (15%)**
 5. **Structured LLM-as-a-Judge (`app/ai_analyzer.py`)**
-   - Uses `google-genai` (`gemini-2.5-flash` with Pydantic `response_schema`) fed with retrieved RAG chunk evidence when `GEMINI_API_KEY` is set, with a deterministic NLP fallback otherwise.
+   - Uses `google-genai` (`gemini-3.5-flash-lite` with Pydantic `response_schema`) fed with retrieved RAG chunk evidence when `GEMINI_API_KEY` is set, with a deterministic NLP fallback otherwise.
 
 ## Tech Stack
 

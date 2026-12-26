@@ -76,7 +76,7 @@ async def health_check():
         "tokenizer": TOKENIZER_NAME,
         "embedding_model": "gemini-embedding-001",
         "llm_enabled": llm_enabled,
-        "llm_model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        "llm_model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
     }
 
 

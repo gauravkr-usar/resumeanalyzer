@@ -136,7 +136,7 @@ async def generate_ai_feedback(
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is required for LLM evaluation.")
 
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 
     rag_evidence = ""
     if vector_result and vector_result.top_chunk_matches:

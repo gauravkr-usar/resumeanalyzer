@@ -211,7 +211,7 @@ async def extract_jd_requirements_with_llm(
     model: Optional[str] = None,
 ) -> JDRequirements:
     """Extract structured JD requirements (required/preferred skills, years, education) using Gemini LLM."""
-    llm_model = model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    llm_model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     client = genai.Client(api_key=api_key)
 
     prompt = (
